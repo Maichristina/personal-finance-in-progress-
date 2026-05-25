@@ -1,0 +1,62 @@
+
+
+services:
+
+  # ── DATABASE ─────────────────────────────────
+  db:
+    image: postgres:16-alpine          # official Postgres image, alpine = smaller size
+    container_name: finance-db
+    restart: unless-stopped
+    env_file: .env                     # reads POSTGRES_* variables from .env
+    volumes:
+      - postgres_data:/var/lib/postgresql/data   # data survives container restarts
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql  # runs on first start
+    ports:
+      - "5432:5432"                    # exposes DB to your local machine (useful for tools like DBeaver)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── BACKEND ──────────────────────────────────
+  backend:
+    build:
+      context: ./backend              # looks for Dockerfile inside /backend
+      dockerfile: Dockerfile
+    container_name: finance-backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SPRING_DATASOURCE_URL: ${DB_URL}
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRATION: ${JWT_EXPIRATION}
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy    # waits for DB to be ready before starting
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ── FRONTEND ─────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: finance-frontend
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: http://backend:8080   # inside docker, uses service name not localhost
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend                       # starts after backend
+
+volumes:
+  postgres_data:                      # named volume — data persists even if container is deleted

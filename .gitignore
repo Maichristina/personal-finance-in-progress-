@@ -1,0 +1,13 @@
+# Secrets
+.env
+.env.local
+
+# Build artifacts
+backend/target/
+frontend/.next/
+frontend/node_modules/
+
+# IDE
+.idea/
+.vscode/
+*.iml
